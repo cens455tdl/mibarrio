@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+<title>Mi barrio en la memoria — CENS 455</title>
+
+<meta name="theme-color" content="#1a2e4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<link rel="stylesheet" href="lib/leaflet.min.css"/>
+<script src="lib/leaflet.min.js"></script>
+
+<style>
+  :root {
+    --verde: #1A6B4A;
+    --verde-claro: #e8f4ee;
+    --azul-oscuro: #1a2e4a;
+    --dorado: #c4860a;
+    --dorado-claro: #fdf3dc;
+    --gris: #f5f4f0;
+    --texto: #1a1a1a;
+    --texto-suave: #555;
+    --blanco: #ffffff;
+    --sombra: 0 4px 20px rgba(0,0,0,0.12);
+    --radio: 14px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Georgia', serif;
+    background: var(--azul-oscuro);
+    color: var(--texto);
+    height: 100dvh;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: fixed;
+    width: 100%;
+    top: 0;
+    left: 0;
+  }
+
+  /* CABECERA */
+  header {
+    background: var(--azul-oscuro);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    border-bottom: 2px solid var(--dorado);
+    z-index: 1000;
+    position: relative;
+  }
+
+  .header-titulo {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .header-titulo h1 {
+    font-size: 1.15rem;
+    color: var(--dorado);
+    font-weight: normal;
+    letter-spacing: 0.03em;
+  }
+
+  .header-titulo span {
+    font-size: 0.72rem;
+    color: #9ab;
+    font-family: sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  #btn-ubicacion {
+    background: var(--dorado);
+    color: var(--azul-oscuro);
+    border: none;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-family: sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s;
+    white-space: nowrap;
+  }
+
+  #btn-ubicacion:hover { background: #e09c0e; }
+
+  .icono-gps {
+    width: 16px; height: 16px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .icono-gps::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 5px; height: 5px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+
+  /* MAPA */
+  #mapa {
+    flex: 1;
+    z-index: 1;
+    background: #e5e3df;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* PANEL LATERAL */
+  #panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    border-radius: var(--radio) var(--radio) 0 0;
+    box-shadow: 0 -4px 30px rgba(0,0,0,0.25);
+    z-index: 500;
+    transform: translateY(100%);
+    transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+    max-height: 80dvh;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  #panel.abierto {
+    transform: translateY(0);
+  }
+
+  .panel-asa {
+    width: 40px;
+    height: 4px;
+    background: #ddd;
+    border-radius: 2px;
+    margin: 12px auto 0;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .panel-header {
+    padding: 14px 20px 10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-shrink: 0;
+    border-bottom: 1px solid #eee;
+    background: #ffffff;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-radius: var(--radio) var(--radio) 0 0;
+  }
+
+  .panel-categoria {
+    font-family: sans-serif;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--verde);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .panel-titulo {
+    font-size: 1.25rem;
+    color: var(--azul-oscuro);
+    line-height: 1.3;
+    max-width: 85%;
+  }
+
+  #btn-cerrar {
+    background: var(--gris);
+    border: none;
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--texto-suave);
+    transition: background 0.2s;
+  }
+  #btn-cerrar:hover { background: #e0e0e0; }
+
+  .panel-cuerpo {
+    overflow-y: auto;
+    padding: 16px 20px 24px;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    background: #ffffff;
+  }
+
+  /* ESTILOS DEL CONTENIDO */
+  .panel-foto {
+    width: 100%;
+    border-radius: 10px;
+    object-fit: cover;
+    max-height: 220px;
+    margin-bottom: 14px;
+    display: block;
+    background: #f0f0f0;
+  }
+
+  /* Estilos para fotos con zoom (solo CENS y Nucleamiento) */
+  .panel-foto-zoom {
+    width: 100%;
+    border-radius: 10px;
+    object-fit: cover;
+    max-height: 220px;
+    margin-bottom: 14px;
+    display: block;
+    background: #f0f0f0;
+    cursor: zoom-in;
+    transition: transform 0.2s ease;
+  }
+
+  .panel-foto-zoom:hover {
+    transform: scale(1.02);
+  }
+
+  .panel-foto-error {
+    background: var(--gris);
+    padding: 20px;
+    text-align: center;
+    border-radius: 10px;
+    color: var(--texto-suave);
+    font-family: sans-serif;
+    font-size: 0.85rem;
+    margin-bottom: 14px;
+  }
+
+  /* MODAL DE ZOOM */
+  #modal-zoom {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    cursor: zoom-out;
+  }
+
+  #modal-zoom.activo {
+    display: flex;
+    animation: fadeIn 0.25s ease;
+  }
+
+  #modal-zoom .contenido-zoom {
+    position: relative;
+    max-width: 95vw;
+    max-height: 95vh;
+    animation: zoomIn 0.3s ease;
+  }
+
+  #modal-zoom img {
+    max-width: 100%;
+    max-height: 90vh;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+
+  #modal-zoom .cerrar-zoom {
+    position: absolute;
+    top: -50px;
+    right: 0;
+    background: none;
+    border: none;
+    color: white;
+    font-size: 2rem;
+    cursor: pointer;
+    padding: 8px;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+  }
+
+  #modal-zoom .cerrar-zoom:hover {
+    opacity: 1;
+  }
+
+  #modal-zoom .info-zoom {
+    position: absolute;
+    bottom: -35px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: rgba(255,255,255,0.5);
+    font-family: sans-serif;
+    font-size: 0.75rem;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes zoomIn {
+    from { transform: scale(0.92); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .panel-texto {
+    font-size: 0.95rem;
+    line-height: 1.75;
+    color: var(--texto);
+    margin-bottom: 16px;
+  }
+
+  .audio-bloque {
+    background: var(--verde-claro);
+    border-left: 4px solid var(--verde);
+    border-radius: 0 10px 10px 0;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+  }
+
+  .audio-label {
+    font-family: sans-serif;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--verde);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .audio-bloque audio {
+    width: 100%;
+    height: 36px;
+  }
+
+  .video-bloque {
+    margin-bottom: 14px;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .video-bloque iframe,
+  .video-bloque video {
+    width: 100%;
+    aspect-ratio: 16/9;
+    border: none;
+    display: block;
+  }
+
+  .video-error {
+    background: var(--gris);
+    padding: 20px;
+    text-align: center;
+    border-radius: 10px;
+    color: var(--texto-suave);
+    font-family: sans-serif;
+    font-size: 0.85rem;
+  }
+
+  .video-error a {
+    color: var(--azul-oscuro);
+    text-decoration: underline;
+  }
+
+  /* FICHA DATOS */
+  .ficha {
+    background: var(--dorado-claro);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-family: sans-serif;
+    font-size: 0.82rem;
+    color: var(--texto);
+    margin-top: 6px;
+    margin-bottom: 14px;
+  }
+
+  .ficha-fila {
+    display: flex;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(0,0,0,0.07);
+  }
+  .ficha-fila:last-child { border-bottom: none; }
+  .ficha-clave { color: var(--dorado); font-weight: 700; min-width: 90px; }
+
+  /* ============================================
+     BOTONES DE ACCIÓN (con iconos SVG de Android)
+     ============================================ */
+  .acciones-botones {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+
+  .btn-accion {
+    flex: 1;
+    min-width: 120px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 10px;
+    font-family: sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.15s, box-shadow 0.15s;
+    text-decoration: none;
+    color: white;
+  }
+
+  .btn-accion:active {
+    transform: scale(0.96);
+  }
+
+  .btn-accion svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+    flex-shrink: 0;
+  }
+
+  .btn-llamar {
+    background: #34a853;
+    box-shadow: 0 2px 8px rgba(52, 168, 83, 0.3);
+  }
+  .btn-llamar:hover { background: #2d9248; }
+
+  .btn-contacto {
+    background: #1a73e8;
+    box-shadow: 0 2px 8px rgba(26, 115, 232, 0.3);
+  }
+  .btn-contacto:hover { background: #1557b0; }
+
+  .btn-accion-deshabilitado {
+    background: #ccc !important;
+    cursor: not-allowed !important;
+    box-shadow: none !important;
+    opacity: 0.6;
+  }
+
+  /* LISTA DE PUNTOS */
+  #lista-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: min(320px, 92vw);
+    height: 100%;
+    background: rgba(255,255,255,0.97);
+    z-index: 400;
+    transform: translateX(110%);
+    transition: transform 0.3s ease;
+    border-radius: var(--radio) 0 0 var(--radio);
+    box-shadow: var(--sombra);
+    display: flex;
+    flex-direction: column;
+    padding-top: 60px;
+  }
+
+  #lista-panel.abierto { transform: translateX(0); }
+
+  .lista-header {
+    padding: 16px 18px 10px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .lista-header h2 {
+    font-size: 1rem;
+    color: var(--azul-oscuro);
+  }
+
+  #btn-cerrar-lista {
+    background: none;
+    border: none;
+    font-size: 1.2rem;
+    cursor: pointer;
+    color: var(--texto-suave);
+  }
+
+  .lista-items {
+    overflow-y: auto;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lista-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .lista-item:hover { background: var(--gris); }
+
+  .lista-icono {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+    color: white;
+  }
+
+  .lista-info { flex: 1; }
+  .lista-nombre { font-size: 0.9rem; font-weight: 600; color: var(--azul-oscuro); }
+  .lista-cat { font-family: sans-serif; font-size: 0.7rem; color: var(--texto-suave); margin-top: 2px; }
+
+  /* BOTÓN LISTA */
+  #btn-lista {
+    position: fixed;
+    top: 70px;
+    right: 10px;
+    z-index: 450;
+    background: var(--blanco);
+    border: none;
+    border-radius: 10px;
+    padding: 8px 12px;
+    box-shadow: var(--sombra);
+    cursor: pointer;
+    font-family: sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--azul-oscuro);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* NOTIFICACION */
+  #notif {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: var(--azul-oscuro);
+    color: white;
+    padding: 8px 18px;
+    border-radius: 20px;
+    font-family: sans-serif;
+    font-size: 0.82rem;
+    z-index: 600;
+    opacity: 0;
+    transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  #notif.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* ETIQUETA DISTANCIA */
+  .dist-label {
+    background: rgba(26,46,74,0.88) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 10px !important;
+    padding: 2px 7px !important;
+    font-family: sans-serif !important;
+    font-size: 0.7rem !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25) !important;
+    white-space: nowrap !important;
+  }
+  .dist-label::before { display: none !important; }
+
+  /* MARCADOR USUARIO */
+  .marcador-usuario {
+    width: 20px;
+    height: 20px;
+    background: #2979ff;
+    border: 3px solid white;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px rgba(41,121,255,0.25);
+  }
+
+  /* BOTÓN INFO */
+  #btn-info {
+    background: transparent;
+    color: #9ab;
+    border: 1px solid rgba(154,170,187,0.4);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-family: sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.2s, border-color 0.2s;
+    flex-shrink: 0;
+  }
+  #btn-info:hover { color: var(--dorado); border-color: var(--dorado); }
+
+  /* MODAL CRÉDITOS */
+  #modal-creditos {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10,20,35,0.72);
+    z-index: 900;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  #modal-creditos.visible { display: flex; }
+
+  .creditos-caja {
+    background: var(--blanco);
+    border-radius: var(--radio);
+    max-width: 400px;
+    width: 100%;
+    padding: 28px 24px 24px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.35);
+    position: relative;
+    text-align: center;
+  }
+
+  .creditos-escudo {
+    font-size: 2.8rem;
+    margin-bottom: 8px;
+  }
+
+  .creditos-caja h2 {
+    font-size: 1.1rem;
+    color: var(--azul-oscuro);
+    margin-bottom: 4px;
+  }
+
+  .creditos-caja .creditos-subtitulo {
+    font-family: sans-serif;
+    font-size: 0.75rem;
+    color: var(--texto-suave);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    margin-bottom: 18px;
+  }
+
+  .creditos-bloque {
+    background: var(--gris);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    font-family: sans-serif;
+    font-size: 0.88rem;
+    color: var(--texto);
+    line-height: 1.7;
+    text-align: left;
+  }
+
+  .creditos-bloque strong {
+    color: var(--azul-oscuro);
+  }
+
+  .creditos-nota {
+    font-family: sans-serif;
+    font-size: 0.75rem;
+    color: var(--texto-suave);
+    margin-top: 4px;
+  }
+
+  #btn-cerrar-modal {
+    margin-top: 10px;
+    background: var(--azul-oscuro);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 28px;
+    font-family: sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    width: 100%;
+  }
+  #btn-cerrar-modal:hover { background: #223a5e; }
+
+  /* SPINNER */
+  .cargando {
+    text-align: center;
+    padding: 20px;
+    color: var(--texto-suave);
+    font-family: sans-serif;
+  }
+  .cargando::after {
+    content: '...';
+    animation: puntos 1.5s steps(4) infinite;
+  }
+  @keyframes puntos {
+    0% { content: ''; }
+    25% { content: '.'; }
+    50% { content: '..'; }
+    75% { content: '...'; }
+  }
+
+  /* RESPONSIVE */
+  @media (min-width: 768px) {
+    #panel {
+      left: auto;
+      right: 0;
+      top: 60px;
+      bottom: 0;
+      width: 380px;
+      border-radius: var(--radio) 0 0 var(--radio);
+      max-height: none;
+      transform: translateX(110%);
+      position: fixed;
+    }
+    #panel.abierto {
+      transform: translateX(0);
+    }
+    .panel-asa { display: none; }
+    #btn-lista { top: 70px; right: 400px; }
+    #lista-panel { width: 300px; }
+  }
+
+  @media (max-width: 767px) {
+    #panel {
+      background: #ffffff !important;
+    }
+    .panel-header {
+      background: #ffffff !important;
+    }
+    .panel-cuerpo {
+      background: #ffffff !important;
+    }
+    .btn-accion {
+      min-width: 100px;
+      padding: 10px 12px;
+      font-size: 0.78rem;
+    }
+    .btn-accion svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .leaflet-tile-pane { filter: brightness(0.98); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-titulo">
+    <h1>Mi barrio en la memoria</h1>
+    <span>CENS · Barrio Arco Iris</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-shrink:0">
+    <button id="btn-info">ⓘ Créditos</button>
+    <button id="btn-ubicacion">
+      <span class="icono-gps"></span>
+      ¿Dónde estoy?
+    </button>
+  </div>
+</header>
+
+<div id="mapa"></div>
+
+<button id="btn-lista">&#9776; Ver lugares</button>
+
+<!-- PANEL DETALLE PUNTO -->
+<div id="panel">
+  <div class="panel-asa" id="asa-panel"></div>
+  <div class="panel-header">
+    <div>
+      <div class="panel-categoria" id="p-categoria"></div>
+      <div class="panel-titulo" id="p-titulo"></div>
+    </div>
+    <button id="btn-cerrar">✕</button>
+  </div>
+  <div class="panel-cuerpo" id="p-cuerpo">
+    <div class="cargando">Cargando información</div>
+  </div>
+</div>
+
+<!-- PANEL LISTA -->
+<div id="lista-panel">
+  <div class="lista-header">
+    <h2>Lugares del mapa</h2>
+    <button id="btn-cerrar-lista">✕</button>
+  </div>
+  <div class="lista-items" id="lista-items"></div>
+</div>
+
+<div id="notif"></div>
+
+<!-- MODAL DE ZOOM PARA IMÁGENES -->
+<div id="modal-zoom">
+  <div class="contenido-zoom">
+    <button class="cerrar-zoom" id="cerrar-zoom-btn">✕</button>
+    <img id="zoom-imagen" src="" alt="Imagen ampliada">
+    <div class="info-zoom">Toca fuera de la imagen o presiona ESC para cerrar</div>
+  </div>
+</div>
+
+<!-- MODAL CRÉDITOS -->
+<div id="modal-creditos">
+  <div class="creditos-caja">
+    <div class="creditos-escudo">🏫</div>
+    <h2>Mi barrio en la memoria</h2>
+    <div class="creditos-subtitulo">Barrio Arco Iris · Tandil</div>
+
+    <div class="creditos-bloque">
+      <strong>Realizado por:</strong><br>
+      Alumn@s de 2° y 3° año — CENS N°455<br>
+      Tandil, Buenos Aires · 2026
+    </div>
+
+    <div class="creditos-bloque">
+      <strong>¿Qué es esto?</strong><br>
+      Un mapa colaborativo con la historia, los espacios y la memoria
+      de nuestro barrio. Cada punto incluye texto, fotos y relatos orales
+      grabados por los propios alumn@s.
+    </div>
+
+    <div class="creditos-nota">
+      Proyecto de integración · Tecnología y Prácticas Digitales Módulo 5, Matemáticas y Ciencias Sociales
+    </div>
+
+    <button id="btn-cerrar-modal">Cerrar</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// DATOS — CENS-ARCO IRIS
+// ============================================================
+const LUGARES = [
+  {
+    id: 1,
+    nombre: "Jardín 925",
+    categoria: "Educación",
+    color: "#F54927",
+    emoji: "🏫",
+    lat: -37.29155819519708,
+    lng: -59.158805270312975,
+    foto: "fotos/jardin925.jpg",
+    texto: `El Jardín de Infantes N°925 "Néstor Kirchner" creado en el año 2010. Abrió sus puertas en el ciclo lectivo de 2011, recibiendo a niños de 3, 4 y 5 años.`,
+    audio: "",
+    video: "",
+    telefono: "24944631882",
+    datos: [
+      { clave: "Fundación", valor: "2010" },
+      { clave: "Ubicación", valor: "Saenz Peña 2150, Tandil" },
+      { clave: "Teléfono", valor: "24944631882" },
+      { clave: "Email", valor: "jardin925tandil@abc.gob.ar" }
+    ]
+  },
+  {
+    id: 2,
+    nombre: "Primaria N°14",
+    categoria: "Educación",
+    color: "#2a426b",
+    emoji: "🏫",
+    lat: -37.292474,
+    lng: -59.158872,
+    foto: "fotos/ep14.jpg",
+    texto: `La Escuela de Educación Primaria N°14 "Elisa Solari de Levy tiene una historia particular y "nómade". Fundada originalmente en la zona de Cerro Leones, posteriormente se instaló en un local ubicado en la intersección de las calles Rivadavia y Belgrano en 1931. En 1936, se trasladó a un edificio ubicado en la esquina de Vélez Sarsfield y Rivadavia. Tras décadas en el centro/norte de la ciudad, la escuela se trasladó a sus modernas instalaciones en el barrio Arco Iris.`,
+    audio: "audios/ep14.mp3",
+    video: "",
+    telefono: "2494452307",
+    datos: [
+      { clave: "Fundación", valor: "2010" },
+      { clave: "Ubicación", valor: "Entre Rios 422" },
+      { clave: "Teléfono", valor: "2494452307" },
+      { clave: "Email", valor: "primaria14tandil@abc.gob.ar" }
+    ]
+  },
+  {
+    id: 3,
+    nombre: "Secundaria N°7",
+    categoria: "Educación",
+    color: "#59D5E0",
+    emoji: "🏫",
+    lat: -37.291825795933875,
+    lng: -59.1585132679343,
+    foto: "fotos/ees7.jpg",
+    texto: `La Escuela de Educación Secundaria N°7 "Roberto Davidos" es un establecimiento educativo con una rica historia. Hoy por la institución transitan muchos alumnos del barrio en dos turnos de 1° a 6° año con orientación en Ciencias Sociales y en Comunicación`,
+    audio: "audios/ees7.mp3",
+    video: "",
+    telefono: "24944451949",
+    datos: [
+      { clave: "Fundación", valor: "1989" },
+      { clave: "Ubicación", valor: "Sáenz Peña 2154. Tandil" },
+      { clave: "Teléfono", valor: "24944451949" },
+      { clave: "Email", valor: "secundaria7tandil@abc.gob.ar" }
+    ]
+  },
+  {
+    id: 4,
+    nombre: "CENS N°455",
+    categoria: "Educación",
+    color: "#9C27B0",
+    emoji: "🏫",
+    lat: -37.29199140944194,
+    lng: -59.15838101848945,
+    foto: "fotos/cens455.jpg",
+    texto: `En el Centro Educativo Nivel Secundario N°455 sabemos que tu tiempo vale y que venir a estudiar a la noche, después de todo un día de laburo y familia, es un esfuerzo enorme. Por eso, nuestra propuesta es clara y directa: acá venís a buscar ese título secundario pendiente, pero también a llevarte herramientas reales para mejorar tu vida y tu trabajo.`,
+    audio: "audios/cens455.mp3",
+    video: "https://www.canva.com/design/DAHNEnCrBnU/I5d0Sxkt2xiDBCfX7ULk8w/watch?embed",
+    telefono: "2494499872",
+    datos: [
+      { clave: "Fundación", valor: "2000" },
+      { clave: "Ubicación", valor: "Sáenz Peña 2154, Tandil" },
+      { clave: "Teléfono", valor: "2494499872" },
+      { clave: "Instagram", valor: "@cens455tandil" },
+      { clave: "Email", valor: "cens455tandil@abc.gob.ar" }
+    ],
+    // Flag para indicar que tiene zoom
+    tieneZoom: true
+  },
+  {
+    id: 5,
+    nombre: "Nucleamiento N°3",
+    categoria: "Educación",
+    color: "#8B5A2B",
+    emoji: "🏫",
+    lat: -37.29211686317812,
+    lng: -59.158852980014856,
+    foto: "fotos/nucleamiento3.jpg",
+    texto: `El Nucleamiento N° 3 pertenece a la Modalidad de Educación Primaria para Jovenes, Adultos y Adultos Mayores. Está formado por La EPA 702, CEA 706 Y CEA 710.`,
+    audio: "",
+    video: "",
+    telefono: "249444570697",
+    datos: [
+      { clave: "Ubicación", valor: "Ugalde Y Pio XII, Tandil" },
+      { clave: "Teléfono", valor: "249444570697" },
+      { clave: "Instagram", valor: "@nucleamiento_3" },
+      { clave: "Email", valor: "epa702tandil@abc.gob.ar" }
+    ],
+    // Flag para indicar que tiene zoom
+    tieneZoom: true
+  },
+  {
+    id: 6,
+    nombre: "Biblioteca Popular Paula Albarracín de Sarmiento",
+    categoria: "Cultural",
+    color: "#5E35B1",
+    emoji: "📚",
+    lat: -37.29294772921394,
+    lng: -59.157137315043,
+    foto: "fotos/biblio.jpg",
+    texto: `Muchas familias diariamente acceden y utilizan los servicios que la "Biblioteca del barrio" brinda no solo en asesoramiento en la busqueda de la información.`,
+    audio: "audios/biblioteca_sarmiento.mp3",
+    video: "",
+    telefono: "",
+    datos: [
+      { clave: "Fundación", valor: "1998" },
+      { clave: "Ubicación", valor: "Tucumán 562, Tandil" },
+      { clave: "Instagram", valor: "@bpalbarracin.tandil" },
+      { clave: "Email", valor: "bibliotecasarmiento@abc.gob.ar" }
+    ]
+  },
+  {
+    id: 7,
+    nombre: "Centro de Salud Comunitaria San Juan - Arco Iris",
+    categoria: "Salud",
+    color: "#1E88E5",
+    emoji: "🏥",
+    lat: -37.292403287335496,
+    lng: -59.15750294451117,
+    foto: "fotos/salita.jpg",
+    texto: `El Centro de Salud Comunitaria San Juan - Arco Iris es un espacio de atención médica integral que ofrece servicios de prevención y tratamiento. Su ubicación estratégica lo convierte en un punto de acceso fácil para la comunidad tandilense.`,
+    audio: "audios/salita.mp3",
+    video: "",
+    telefono: "2494467263",
+    datos: [
+      { clave: "Ubicación", valor: "Sáenz Peña 2020, Tandil" },
+      { clave: "Teléfono", valor: "2494467263" },
+      { clave: "Email", valor: "bsanjuan@sisptandil.gob.ar" }
+    ]
+  },
+  {
+    id: 8,
+    nombre: "Plaza Inocencio Noguera",
+    categoria: "Espacio verde",
+    color: "#388E3C",
+    emoji: "🌳",
+    lat: -37.29319894735667,
+    lng: -59.15681834482996,
+    foto: "fotos/plaza.jpg",
+    texto: `La Plaza Inocencio Noguera es un espacio público que forma parte del patrimonio cultural de Tandil.`,
+    audio: "audios/plaza.mp3",
+    video: "",
+    telefono: "",
+    datos: [
+      { clave: "Creación", valor: "1994" },
+      { clave: "Ubicación", valor: "Tucumán y Saenz Peña, Tandil" },
+      { clave: "Atracción", valor: "Nogal de la casa de Domingo F. Sarmiento" }
+    ]
+  },
+  {
+    id: 9,
+    nombre: "Centro Comunitario San Juan - Arco Iris",
+    categoria: "Espacio público",
+    color: "#ff8000",
+    emoji: "🏢",
+    lat: -37.29282435428002,
+    lng: -59.156998215800186,
+    foto: "fotos/ccomun.jpg",
+    texto: `En el Centro Comunitario se desarrollan diferentes actividades para todas las edades desde el lunes hasta el viernes en varios horarios diferentes`,
+    audio: "",
+    video: "",
+    telefono: "24944571265",
+    datos: [
+      { clave: "Ubicación", valor: "Tucumán 598, Tandil" },
+      { clave: "Teléfono", valor: "24944571265" },
+      { clave: "Email", valor: "ccsanjuan@tandil.gov.ar" }
+    ]
+  },
+  {
+    id: 10,
+    nombre: "Punto Limpio Oeste",
+    categoria: "Espacio público",
+    color: "#6b6f75",
+    emoji: "♻️",
+    lat: -37.2945719033135,
+    lng: -59.159511357723794,
+    foto: "fotos/ptolimpio.jpg",
+    texto: `Punto Limpio Oeste recibe de Lunes a Viernes en el horario de 08:00 a 14:00 horas: vidrio entero, papel, cartón, botellas de plástico, latas, aerosoles, telgopor, envases de tetra brick, rezagos informáticos, aceite de cocina usado, sachets.`,
+    audio: "audios/ptolimpio.mp3",
+    video: "",
+    telefono: "",
+    datos: [
+      { clave: "Ubicación", valor: "Américo Reynoso 2030, Tandil" },
+      { clave: "Instagram", valor: "@ambientetandil" },
+      { clave: "Facebook", valor: "@puntolimpiotandil" }
+    ]
+  },
+  {
+    id: 11,
+    nombre: "Capilla San Francisco Javier",
+    categoria: "Religioso",
+    color: "#FFFFFF",
+    emoji: "✝️",
+    lat: -37.29289047366878,
+    lng: -59.16158285305044,
+    foto: "fotos/capilla.jpg",
+    texto: `La Capilla San Francisco Javier es un espacio religioso que forma parte de la comunidad de la Parroquia Nuestra Señora del Carmen. Misas el 1er y 3er Sábado de cada mes en horario de 17:00h.`,
+    audio: "",
+    video: "",
+    telefono: "24944422380",
+    datos: [
+      { clave: "Ubicación", valor: "Américo Reynoso y Corrientes, Tandil" },
+      { clave: "Instagram", valor: "@virgendelcarmentandil" },
+      { clave: "Teléfono", valor: "24944422380" }
+    ]
+  }
+];
+
+// ============================================================
+// ICONOS SVG DE ANDROID 16 (Material Design)
+// ============================================================
+const ICONOS = {
+  llamar: `<svg viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>`,
+  contacto: `<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>`
+};
+
+// ============================================================
+// MAPA
+// ============================================================
+const mapa = L.map('mapa', {
+  zoomControl: true,
+  attributionControl: false
+}).setView([-37.292005, -59.158233], 17);
+
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> colaboradores',
+  crossOrigin: true
+}).addTo(mapa);
+
+L.control.attribution({ prefix: 'Mapa colaborativo' }).addTo(mapa);
+
+let marcadorUsuario = null;
+let reproductorAudioActual = null;
+
+// ============================================================
+// FUNCIONES PARA VIDEO
+// ============================================================
+function obtenerUrlEmbed(url) {
+  if (!url || url.trim() === '') return null;
+
+  const urlTrim = url.trim();
+
+  if (urlTrim.includes('/embed/') || urlTrim.includes('?embed')) {
+    return urlTrim;
+  }
+
+  const ytMatch = urlTrim.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\s?]+)/);
+  if (ytMatch) {
+    return `https://www.youtube.com/embed/${ytMatch[1]}`;
+  }
+
+  const ytShortsMatch = urlTrim.match(/youtube\.com\/shorts\/([^&\s?]+)/);
+  if (ytShortsMatch) {
+    return `https://www.youtube.com/embed/${ytShortsMatch[1]}`;
+  }
+
+  const vimeoMatch = urlTrim.match(/vimeo\.com\/(\d+)/);
+  if (vimeoMatch) {
+    return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+  }
+
+  const canvaMatch = urlTrim.match(/canva\.com\/design\/([^\/?]+)/);
+  if (canvaMatch) {
+    return `https://www.canva.com/design/${canvaMatch[1]}/watch?embed`;
+  }
+
+  return urlTrim;
+}
+
+// ============================================================
+// FUNCIONES PARA CREAR ICONOS
+// ============================================================
+function crearIcono(color, emoji) {
+  return L.divIcon({
+    className: 'custom-div-icon',
+    html: `<div style="
+      background:${color};
+      width:38px;height:38px;
+      border-radius:50% 50% 50% 4px;
+      transform:rotate(-45deg);
+      border:3px solid white;
+      box-shadow:0 3px 10px rgba(0,0,0,0.3);
+      display:flex;align-items:center;justify-content:center;
+    "><span style="transform:rotate(45deg);font-size:18px">${emoji}</span></div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 36],
+    popupAnchor: [0, -38]
+  });
+}
+
+// ============================================================
+// AGREGAR MARCADORES
+// ============================================================
+const marcadores = [];
+LUGARES.forEach(lugar => {
+  const icono = crearIcono(lugar.color, lugar.emoji);
+  const marcador = L.marker([lugar.lat, lugar.lng], { icon: icono }).addTo(mapa);
+  marcador.on('click', () => abrirPanel(lugar));
+  marcador._lugarId = lugar.id;
+  marcadores.push({ marcador, lugar });
+});
+
+// ============================================================
+// CONSTRUIR LISTA
+// ============================================================
+const listaEl = document.getElementById('lista-items');
+LUGARES.forEach(lugar => {
+  const item = document.createElement('div');
+  item.className = 'lista-item';
+  item.innerHTML = `
+    <div class="lista-icono" style="background:${lugar.color}">${lugar.emoji}</div>
+    <div class="lista-info">
+      <div class="lista-nombre">${lugar.nombre}</div>
+      <div class="lista-cat">${lugar.categoria}</div>
+    </div>
+  `;
+  item.addEventListener('click', () => {
+    mapa.flyTo([lugar.lat, lugar.lng], 16, { duration: 1.2 });
+    cerrarLista();
+    setTimeout(() => abrirPanel(lugar), 600);
+  });
+  listaEl.appendChild(item);
+});
+
+// ============================================================
+// FUNCIONES DE ZOOM (Lightbox)
+// ============================================================
+function abrirZoom(src) {
+  const modal = document.getElementById('modal-zoom');
+  const img = document.getElementById('zoom-imagen');
+  img.src = src;
+  modal.classList.add('activo');
+  document.body.style.overflow = 'hidden';
+}
+
+function cerrarZoom() {
+  const modal = document.getElementById('modal-zoom');
+  modal.classList.remove('activo');
+  document.body.style.overflow = '';
+}
+
+// ============================================================
+// PANEL DE DETALLE
+// ============================================================
+let panelAbierto = false;
+let lugarActual = null;
+
+function abrirPanel(lugar) {
+  detenerAudioActual();
+
+  lugarActual = lugar;
+  panelAbierto = true;
+
+  document.getElementById('p-categoria').textContent = lugar.categoria;
+  document.getElementById('p-titulo').textContent = lugar.nombre;
+
+  const cuerpo = document.getElementById('p-cuerpo');
+  cuerpo.innerHTML = '<div class="cargando">Cargando información</div>';
+
+  document.getElementById('panel').classList.add('abierto');
+
+  setTimeout(() => {
+    renderizarContenido(lugar, cuerpo);
+  }, 200);
+}
+
+function detenerAudioActual() {
+  if (reproductorAudioActual) {
+    try {
+      reproductorAudioActual.pause();
+      reproductorAudioActual.currentTime = 0;
+    } catch (e) {}
+    reproductorAudioActual = null;
+  }
+
+  document.querySelectorAll('.audio-bloque audio').forEach(audio => {
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch (e) {}
+  });
+}
+
+function renderizarContenido(lugar, cuerpo) {
+  let html = '';
+
+  // --- FOTO ---
+  if (lugar.foto) {
+    // Verificar si el lugar tiene zoom habilitado
+    const tieneZoom = lugar.tieneZoom === true;
+    const claseFoto = tieneZoom ? 'panel-foto-zoom' : 'panel-foto';
+    const onclick = tieneZoom ? `onclick="abrirZoom('${lugar.foto}')"` : '';
+    const indicadorZoom = tieneZoom ? `<div style="position:absolute; bottom:12px; right:12px; background:rgba(0,0,0,0.6); color:white; padding:4px 12px; border-radius:20px; font-family:sans-serif; font-size:0.7rem; pointer-events:none;">🔍 Ampliar</div>` : '';
+    
+    html += `<div style="position:relative; display:block;">
+      <img class="${claseFoto}" src="${lugar.foto}" alt="Foto de ${lugar.nombre}"
+        ${onclick}
+        onerror="this.style.display='none'; this.insertAdjacentHTML('afterend', '<div class=\\'panel-foto-error\\'>📷 Imagen no disponible</div>');">
+      ${indicadorZoom}
+    </div>`;
+  }
+
+  // --- TEXTO ---
+  if (lugar.texto) {
+    html += `<p class="panel-texto">${lugar.texto}</p>`;
+  }
+
+  // --- AUDIO ---
+  if (lugar.audio && lugar.audio.trim() !== '') {
+    const audioId = 'audio_' + lugar.id + '_' + Date.now();
+    html += `<div class="audio-bloque">
+      <div class="audio-label">🎙️ Relato oral</div>
+      <audio id="${audioId}" controls preload="metadata"
+        onplay="reproductorAudioActual = this"
+        onerror="this.parentElement.innerHTML = '<div style=\\'color:#888;font-style:italic;\\'>🎙️ Audio no disponible</div>'">
+        <source src="${lugar.audio}" type="audio/mpeg">
+        Tu navegador no soporta audio.
+      </audio>
+    </div>`;
+  }
+
+  // --- VIDEO ---
+  if (lugar.video && lugar.video.trim() !== '') {
+    const videoUrl = obtenerUrlEmbed(lugar.video);
+    if (videoUrl) {
+      html += `<div class="video-bloque">
+        <iframe src="${videoUrl}"
+          allowfullscreen
+          loading="lazy"
+          title="Video de ${lugar.nombre}"
+          sandbox="allow-same-origin allow-scripts allow-popups allow-presentation allow-forms"
+          onerror="this.parentElement.innerHTML = '<div class=\\'video-error\\'>🎬 No se pudo cargar el video. <br><a href=\\'${lugar.video}\\' target=\\'_blank\\'>Abrir enlace directamente</a></div>'">
+        </iframe>
+      </div>`;
+    } else {
+      html += `<div class="video-error">
+        🎬 Enlace de video no reconocido.
+        <br><a href="${lugar.video}" target="_blank">Abrir enlace directamente</a>
+      </div>`;
+    }
+  }
+
+  // --- FICHA DE DATOS ---
+  if (lugar.datos && lugar.datos.length > 0) {
+    html += `<div class="ficha">`;
+    lugar.datos.forEach(d => {
+      html += `<div class="ficha-fila">
+        <span class="ficha-clave">${escapeHtml(d.clave)}</span>
+        <span>${escapeHtml(d.valor)}</span>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+
+  // --- BOTONES DE ACCIÓN (con iconos Android) ---
+  html += `<div class="acciones-botones">`;
+
+  // Botón Llamar
+  if (lugar.telefono && lugar.telefono.trim() !== '') {
+    const telefonoLimpio = lugar.telefono.replace(/\s/g, '');
+    html += `<a href="tel:${telefonoLimpio}" class="btn-accion btn-llamar">
+      ${ICONOS.llamar} Llamar
+    </a>`;
+  } else {
+    html += `<span class="btn-accion btn-llamar btn-accion-deshabilitado">
+      ${ICONOS.llamar} Sin teléfono
+    </span>`;
+  }
+
+  // Botón Agregar a Contactos
+  if (lugar.telefono && lugar.telefono.trim() !== '') {
+    html += `<a href="data:text/vcard;charset=utf-8,${generarVCard(lugar)}" 
+              download="${lugar.nombre}.vcf"
+              class="btn-accion btn-contacto">
+      ${ICONOS.contacto} Contacto
+    </a>`;
+  } else {
+    html += `<span class="btn-accion btn-contacto btn-accion-deshabilitado">
+      ${ICONOS.contacto} Sin contacto
+    </span>`;
+  }
+
+  html += `</div>`;
+
+  cuerpo.innerHTML = html;
+}
+
+// ============================================================
+// GENERAR ARCHIVO VCF PARA CONTACTO
+// ============================================================
+function generarVCard(lugar) {
+  const telefonoLimpio = lugar.telefono ? lugar.telefono.replace(/\D/g, '') : '';
+  
+  let direccion = '';
+  if (lugar.datos) {
+    const dirItem = lugar.datos.find(d => d.clave === 'Ubicación' || d.clave === 'Dirección');
+    if (dirItem) direccion = dirItem.valor;
+  }
+
+  let vcard = 'BEGIN:VCARD\n';
+  vcard += 'VERSION:3.0\n';
+  vcard += `FN:${lugar.nombre}\n`;
+  if (telefonoLimpio) vcard += `TEL:${telefonoLimpio}\n`;
+  if (direccion) vcard += `ADR:;;${direccion};;;;\n`;
+  vcard += 'END:VCARD';
+  
+  return vcard;
+}
+
+// ============================================================
+// CERRAR PANEL
+// ============================================================
+function cerrarPanel() {
+  detenerAudioActual();
+  panelAbierto = false;
+  lugarActual = null;
+  document.getElementById('panel').classList.remove('abierto');
+}
+
+// ============================================================
+// UTILIDADES
+// ============================================================
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/[&<>]/g, function(m) {
+    if (m === '&') return '&amp;';
+    if (m === '<') return '&lt;';
+    if (m === '>') return '&gt;';
+    return m;
+  });
+}
+
+function cerrarLista() {
+  document.getElementById('lista-panel').classList.remove('abierto');
+}
+
+// ============================================================
+// GEOLOCALIZACIÓN Y DISTANCIAS
+// ============================================================
+function calcularDistancia(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function formatDistancia(m) {
+  return m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+function actualizarDistancias(lat, lng) {
+  marcadores.forEach(({ marcador, lugar }) => {
+    const dist = calcularDistancia(lat, lng, lugar.lat, lugar.lng);
+    const texto = formatDistancia(dist);
+    if (marcador._tooltip) {
+      marcador.setTooltipContent(texto);
+    } else {
+      marcador.bindTooltip(texto, {
+        permanent: true,
+        direction: 'top',
+        className: 'dist-label',
+        offset: [0, -38]
+      }).openTooltip();
+    }
+  });
+}
+
+// ============================================================
+// NOTIFICACIONES
+// ============================================================
+let notifTimeout = null;
+
+function mostrarNotif(msg) {
+  const el = document.getElementById('notif');
+  el.textContent = msg;
+  el.classList.add('visible');
+  if (notifTimeout) clearTimeout(notifTimeout);
+  notifTimeout = setTimeout(() => {
+    el.classList.remove('visible');
+    notifTimeout = null;
+  }, 3200);
+}
+
+// ============================================================
+// EVENTOS UI
+// ============================================================
+document.getElementById('btn-ubicacion').addEventListener('click', () => {
+  mostrarNotif('Buscando tu ubicación...');
+  if (!navigator.geolocation) {
+    mostrarNotif('Tu dispositivo no soporta GPS');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const { latitude: lat, longitude: lng } = pos.coords;
+      if (marcadorUsuario) mapa.removeLayer(marcadorUsuario);
+      const iconoUsuario = L.divIcon({
+        className: '',
+        html: `<div class="marcador-usuario"></div>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+      marcadorUsuario = L.marker([lat, lng], { icon: iconoUsuario })
+        .addTo(mapa)
+        .bindPopup('<b>📍 Estás aquí</b>')
+        .openPopup();
+      mapa.flyTo([lat, lng], 15, { duration: 1.5 });
+      actualizarDistancias(lat, lng);
+      mostrarNotif('¡Ubicación marcada en el mapa!');
+    },
+    err => {
+      let msg = 'No se pudo obtener la ubicación';
+      if (err.code === 1) msg = 'Permiso de ubicación denegado. Podés activarlo manualmente.';
+      else if (err.code === 2) msg = 'Señal GPS no disponible, intentá más tarde.';
+      mostrarNotif(msg);
+    },
+    { timeout: 10000, maximumAge: 30000, enableHighAccuracy: true }
+  );
+});
+
+document.getElementById('btn-cerrar').addEventListener('click', cerrarPanel);
+document.getElementById('asa-panel').addEventListener('click', cerrarPanel);
+
+document.getElementById('btn-lista').addEventListener('click', () => {
+  document.getElementById('lista-panel').classList.toggle('abierto');
+});
+document.getElementById('btn-cerrar-lista').addEventListener('click', cerrarLista);
+
+mapa.on('click', () => {
+  cerrarPanel();
+  cerrarLista();
+});
+
+document.getElementById('btn-info').addEventListener('click', () => {
+  document.getElementById('modal-creditos').classList.add('visible');
+});
+document.getElementById('btn-cerrar-modal').addEventListener('click', () => {
+  document.getElementById('modal-creditos').classList.remove('visible');
+});
+document.getElementById('modal-creditos').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('modal-creditos'))
+    document.getElementById('modal-creditos').classList.remove('visible');
+});
+
+// ============================================================
+// EVENTOS DEL MODAL DE ZOOM
+// ============================================================
+document.addEventListener('DOMContentLoaded', function() {
+  // Cerrar zoom con ESC
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      cerrarZoom();
+      if (panelAbierto) cerrarPanel();
+      if (document.getElementById('lista-panel').classList.contains('abierto')) cerrarLista();
+      if (document.getElementById('modal-creditos').classList.contains('visible')) {
+        document.getElementById('modal-creditos').classList.remove('visible');
+      }
+    }
+  });
+  
+  // Cerrar zoom al hacer clic fuera de la imagen
+  document.getElementById('modal-zoom').addEventListener('click', function(e) {
+    if (e.target === this) cerrarZoom();
+  });
+  
+  // Botón cerrar zoom
+  document.getElementById('cerrar-zoom-btn').addEventListener('click', cerrarZoom);
+});
+
+// ============================================================
+// INICIALIZACIÓN
+// ============================================================
+window.addEventListener('load', () => {
+  setTimeout(() => mapa.invalidateSize(), 200);
+});
+</script>
+</body>
+</html>
